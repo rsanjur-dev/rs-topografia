@@ -74,7 +74,7 @@
 		bottom: calc(env(safe-area-inset-bottom) + 84px);
 		transform: translateX(-50%);
 		width: min(420px, calc(100vw - 16px));
-		max-height: 55dvh;
+		max-height: 45dvh;
 		overflow-y: auto;
 		padding: 8px 12px 12px;
 		border: 1px solid var(--borde);
