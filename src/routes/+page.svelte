@@ -8,6 +8,17 @@
 	import { proveedorSatelital } from '#lib/geo/imagen';
 	import { enPanama, VISTA_PANAMA } from '#lib/geo/panama';
 	import type { Vista } from '#lib/plano/vista';
+	import { decodificarInforme, type InformeSight } from '#lib/sight/sight';
+	import VistaPreviaSight from '#lib/sight/VistaPreviaSight.svelte';
+	import PanelMedir from '#lib/medir/PanelMedir.svelte';
+	import {
+		cajaDibujo,
+		dibujoDesdeInforme,
+		parcelaEn,
+		resumenParcela,
+		vistaParaCaja,
+		type Dibujo
+	} from '#lib/proyecto/dibujo';
 
 	type Herramienta = 'seleccionar' | 'puntos' | 'trazar' | 'plano';
 
@@ -24,6 +35,13 @@
 	let vista = $state<Vista>({ centroEste: 0, centroNorte: 0, escala: 4 });
 	let satelital = $state(false);
 	let aviso = $state('');
+	let dibujo = $state<Dibujo | null>(null);
+	let seleccion = $state(-1);
+	let porAbrir = $state<{ nombre: string; texto: string } | null>(null);
+	let selectorArchivo: HTMLInputElement;
+	const resumen = $derived(
+		dibujo && seleccion >= 0 ? resumenParcela(dibujo.recorridos[seleccion]) : null
+	);
 	let acercaDe: HTMLDialogElement;
 	let temporizadorAviso: ReturnType<typeof setTimeout> | undefined;
 
@@ -50,10 +68,70 @@
 			avisar('La vista satelital necesita internet');
 			return;
 		}
-		// Propuesta provisional: mientras no se abran proyectos con coordenadas UTM (#6),
-		// si la vista está fuera de Panamá se lleva a Panamá para que la imagen tenga sentido.
-		if (!enPanama(vista.centroEste, vista.centroNorte)) vista = { ...VISTA_PANAMA };
+		// La imagen solo tiene sentido con coordenadas UTM 17N (spec F9).
+		const caja = dibujo && cajaDibujo(dibujo);
+		if (caja) {
+			if (!dibujoEnPanama(dibujo!)) {
+				avisar('La vista satelital necesita coordenadas UTM 17N');
+				return;
+			}
+		} else if (!enPanama(vista.centroEste, vista.centroNorte)) {
+			// Propuesta: sin dibujo, la vista se lleva a Panamá para que la imagen tenga sentido.
+			vista = { ...VISTA_PANAMA };
+		}
 		satelital = true;
+	}
+
+	function dibujoEnPanama(d: Dibujo) {
+		const caja = cajaDibujo(d);
+		return (
+			!!caja &&
+			enPanama((caja.minE + caja.maxE) / 2, (caja.minN + caja.maxN) / 2) &&
+			enPanama(caja.minE, caja.minN) &&
+			enPanama(caja.maxE, caja.maxN)
+		);
+	}
+
+	async function elegirArchivo(e: Event & { currentTarget: HTMLInputElement }) {
+		const archivo = e.currentTarget.files?.[0];
+		e.currentTarget.value = '';
+		if (!archivo) return;
+		try {
+			const texto = decodificarInforme(new Uint8Array(await archivo.arrayBuffer()));
+			porAbrir = { nombre: archivo.name, texto };
+		} catch (error) {
+			avisar(error instanceof Error ? error.message : 'No pude leer el archivo');
+		}
+	}
+
+	function abrirInforme(informe: InformeSight) {
+		porAbrir = null;
+		const nuevo = dibujoDesdeInforme(informe);
+		const caja = cajaDibujo(nuevo);
+		if (!caja) {
+			avisar('El archivo no trae puntos');
+			return;
+		}
+		dibujo = nuevo;
+		seleccion = -1;
+		vista = vistaParaCaja(caja, innerWidth, innerHeight);
+		if (satelital && !dibujoEnPanama(nuevo)) {
+			satelital = false;
+			avisar('Apagué la vista satelital: el archivo no está en UTM 17N');
+			return;
+		}
+		const parcelas = nuevo.recorridos.filter((r) => r.medicion).length;
+		avisar(
+			parcelas
+				? `${parcelas} ${parcelas === 1 ? 'parcela' : 'parcelas'}. Toca una para medirla`
+				: `${nuevo.puntos.length} puntos abiertos`
+		);
+	}
+
+	function tocarPlano(este: number, norte: number) {
+		if (!dibujo) return;
+		// Propuesta: tocar una parcela abre Medir; tocar fuera lo cierra.
+		seleccion = parcelaEn(dibujo, este, norte);
 	}
 
 	function avisar(texto: string) {
@@ -77,6 +155,9 @@
 <Plano
 	bind:vista
 	satelital={satelital ? proveedorSatelital : null}
+	{dibujo}
+	{seleccion}
+	ontoque={tocarPlano}
 	onerrorimagen={() => {
 		if (!navigator.onLine) apagarSatelital('Sin internet: apagué la vista satelital');
 	}}
@@ -88,12 +169,35 @@
 	</BotonIcono>
 	<span class="separador"></span>
 	<BotonIcono etiqueta="Nuevo" onclick={pronto('Nuevo')}><Icono nombre="nuevo" /></BotonIcono>
-	<BotonIcono etiqueta="Abrir" onclick={pronto('Abrir')}><Icono nombre="abrir" /></BotonIcono>
+	<BotonIcono etiqueta="Abrir" onclick={() => selectorArchivo.click()}>
+		<Icono nombre="abrir" />
+	</BotonIcono>
 	<BotonIcono etiqueta="Guardar" onclick={pronto('Guardar')}><Icono nombre="guardar" /></BotonIcono>
 	<span class="separador"></span>
 	<BotonIcono etiqueta="Deshacer" deshabilitado><Icono nombre="deshacer" /></BotonIcono>
 	<BotonIcono etiqueta="Rehacer" deshabilitado><Icono nombre="rehacer" /></BotonIcono>
 </header>
+
+<input
+	bind:this={selectorArchivo}
+	type="file"
+	accept=".asc,.txt,text/plain"
+	hidden
+	onchange={elegirArchivo}
+/>
+
+{#if porAbrir}
+	<VistaPreviaSight
+		nombreArchivo={porAbrir.nombre}
+		texto={porAbrir.texto}
+		onabrir={abrirInforme}
+		oncancelar={() => (porAbrir = null)}
+	/>
+{/if}
+
+{#if resumen}
+	<PanelMedir {resumen} oncerrar={() => (seleccion = -1)} />
+{/if}
 
 <nav class="barra abajo" aria-label="Herramientas">
 	{#each herramientas as h (h.id)}
