@@ -27,6 +27,10 @@ describe('planoSvg', () => {
 		expect(svg).toContain(`width="${HOJAS.carta.altoMm}mm"`);
 		expect(svg).toContain(`height="${HOJAS.carta.anchoMm}mm"`);
 	});
+	it('separa escala y hoja en el cajetín, porque el SVG junta los espacios', () => {
+		const { svg, escala } = planoSvg(conParcela, { hoja: 'carta', nombre: 'L', fecha: 'hoy' });
+		expect(svg).toContain(`Escala 1:${escala} · Hoja Carta`);
+	});
 	it('trae cajetín, área y cuadro de rumbos de la parcela', () => {
 		const { svg, escala } = planoSvg(conParcela, {
 			hoja: 'a4',
