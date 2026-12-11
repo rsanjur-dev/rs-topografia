@@ -15,3 +15,5 @@
 - **Modo simple**: interfaz de pocos iconos al estilo Sight.
 - **Modo avanzado**: interfaz con comandos CAD sobre el mismo plano.
 - **Plano**: la hoja exportable con el dibujo, cuadro de rumbos y cajetín. También se llama así al lienzo donde se dibuja.
+- **Vista satelital**: imagen satelital que se enciende o apaga debajo del dibujo para ubicar y agregar puntos.
+- **UTM 17N**: sistema de coordenadas en metros que se usa en Panamá (EPSG:32617 sobre WGS 84).
