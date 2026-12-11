@@ -77,6 +77,8 @@ describe('cajaDibujo y vistaParaCaja', () => {
 		const v = vistaParaCaja({ minE: 5, maxE: 5, minN: 7, maxN: 7 }, 400, 400);
 		expect(v.centroEste).toBe(5);
 		expect(Number.isFinite(v.escala)).toBe(true);
+		// Propuesta: se ven al menos 50 m alrededor, no un acercamiento al milímetro.
+		expect(400 / v.escala).toBeGreaterThanOrEqual(50);
 	});
 
 	it('sin puntos no hay caja', () => {

@@ -55,9 +55,12 @@ export function cajaDibujo(d: Dibujo): Caja | null {
 }
 
 /** Vista que centra la caja y la hace caber en la pantalla con un margen. */
+// Propuesta: un punto solo o un dibujo muy chico se ve con al menos 50 m alrededor.
+const MINIMO_M = 50;
+
 export function vistaParaCaja(c: Caja, ancho: number, alto: number, margen = 0.85): Vista {
-	const anchoM = Math.max(c.maxE - c.minE, 1);
-	const altoM = Math.max(c.maxN - c.minN, 1);
+	const anchoM = Math.max(c.maxE - c.minE, MINIMO_M);
+	const altoM = Math.max(c.maxN - c.minN, MINIMO_M);
 	return {
 		centroEste: (c.minE + c.maxE) / 2,
 		centroNorte: (c.minN + c.maxN) / 2,
