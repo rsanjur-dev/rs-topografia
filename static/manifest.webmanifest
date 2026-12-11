@@ -1,0 +1,18 @@
+{
+	"id": "/",
+	"name": "RS Topografía",
+	"short_name": "Topografía",
+	"description": "Topografía desde el celular: puntos, parcelas, rumbos y planos.",
+	"lang": "es-PA",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"orientation": "any",
+	"background_color": "#f4faf8",
+	"theme_color": "#0c8075",
+	"icons": [
+		{ "src": "/icons/rs-topografia-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/rs-topografia-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+		{ "src": "/icons/rs-topografia.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+	]
+}
