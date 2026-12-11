@@ -1,0 +1,32 @@
+:root {
+	--marca: #0c8075;
+	--marca-suave: #d7f1eb;
+	--tinta: #17302b;
+	--tinta-suave: #4d6a63;
+	--suave: #edf6f3;
+	--fondo-plano: #f4faf8;
+	--panel: rgb(255 255 255 / 0.94);
+	--borde: #d3e5e0;
+	--sombra: 0 4px 18px rgb(23 48 43 / 0.14);
+	color-scheme: light;
+	font-family:
+		system-ui,
+		-apple-system,
+		'Segoe UI',
+		Roboto,
+		sans-serif;
+	color: var(--tinta);
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+	overflow: hidden;
+	overscroll-behavior: none;
+	background: var(--fondo-plano);
+}

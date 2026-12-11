@@ -1,0 +1,322 @@
+<script lang="ts">
+	import { asset } from '$app/paths';
+	import { onMount } from 'svelte';
+	import Plano from '#lib/plano/Plano.svelte';
+	import BotonIcono from '#lib/ui/BotonIcono.svelte';
+	import Icono from '#lib/ui/Icono.svelte';
+	import { guardarModo, leerModo, type Modo } from '#lib/ui/preferencias';
+
+	type Herramienta = 'seleccionar' | 'puntos' | 'trazar' | 'plano';
+
+	const herramientas = [
+		{ id: 'seleccionar', etiqueta: 'Seleccionar', icono: 'icons/herramientas/seleccionar.svg' },
+		{ id: 'puntos', etiqueta: 'Puntos', icono: 'icons/herramientas/agregar-punto.svg' },
+		{ id: 'trazar', etiqueta: 'Trazar', icono: 'icons/herramientas/trazar.svg' },
+		{ id: 'plano', etiqueta: 'Plano', icono: 'icons/herramientas/generar-plano.svg' }
+	] as const satisfies readonly { id: Herramienta; etiqueta: string; icono: string }[];
+
+	let herramienta = $state<Herramienta>('seleccionar');
+	let modo = $state<Modo>('simple');
+	let menuAbierto = $state(false);
+	let aviso = $state('');
+	let acercaDe: HTMLDialogElement;
+	let temporizadorAviso: ReturnType<typeof setTimeout> | undefined;
+
+	onMount(() => {
+		modo = leerModo(localStorage);
+		if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js');
+	});
+
+	function avisar(texto: string) {
+		aviso = texto;
+		clearTimeout(temporizadorAviso);
+		temporizadorAviso = setTimeout(() => (aviso = ''), 2200);
+	}
+
+	const pronto = (que: string) => () => avisar(`${que} llega en la próxima versión`);
+
+	function elegirModo(nuevo: Modo) {
+		if (nuevo === 'avanzado') {
+			avisar('El modo avanzado llega en una próxima versión');
+			return;
+		}
+		modo = nuevo;
+		guardarModo(localStorage, nuevo);
+	}
+</script>
+
+<Plano />
+
+<header class="barra arriba" aria-label="Archivo e historial">
+	<BotonIcono etiqueta="Menú" onclick={() => (menuAbierto = true)}>
+		<Icono nombre="menu" />
+	</BotonIcono>
+	<span class="separador"></span>
+	<BotonIcono etiqueta="Nuevo" onclick={pronto('Nuevo')}><Icono nombre="nuevo" /></BotonIcono>
+	<BotonIcono etiqueta="Abrir" onclick={pronto('Abrir')}><Icono nombre="abrir" /></BotonIcono>
+	<BotonIcono etiqueta="Guardar" onclick={pronto('Guardar')}><Icono nombre="guardar" /></BotonIcono>
+	<span class="separador"></span>
+	<BotonIcono etiqueta="Deshacer" deshabilitado><Icono nombre="deshacer" /></BotonIcono>
+	<BotonIcono etiqueta="Rehacer" deshabilitado><Icono nombre="rehacer" /></BotonIcono>
+</header>
+
+<nav class="barra abajo" aria-label="Herramientas">
+	{#each herramientas as h (h.id)}
+		<BotonIcono
+			etiqueta={h.etiqueta}
+			activo={herramienta === h.id}
+			onclick={() => {
+				herramienta = h.id;
+				if (h.id !== 'seleccionar') avisar(`${h.etiqueta} llega en la próxima versión`);
+			}}
+		>
+			<img src={asset(h.icono)} alt="" />
+		</BotonIcono>
+	{/each}
+</nav>
+
+{#if aviso}
+	<p class="aviso" role="status">{aviso}</p>
+{/if}
+
+{#if menuAbierto}
+	<button type="button" class="velo" aria-label="Cerrar menú" onclick={() => (menuAbierto = false)}
+	></button>
+{/if}
+<aside class="lateral" class:abierto={menuAbierto} aria-label="Menú" inert={!menuAbierto}>
+	<div class="cabeza">
+		<img src={asset('icons/rs-topografia.svg')} alt="" width="36" height="36" />
+		<strong>RS Topografía</strong>
+		<BotonIcono etiqueta="Cerrar menú" onclick={() => (menuAbierto = false)}>
+			<Icono nombre="cerrar" />
+		</BotonIcono>
+	</div>
+
+	<fieldset class="modo">
+		<legend>Modo</legend>
+		<label>
+			<input
+				type="radio"
+				name="modo"
+				checked={modo === 'simple'}
+				onchange={() => elegirModo('simple')}
+			/>
+			Simple
+		</label>
+		<label>
+			<input
+				type="radio"
+				name="modo"
+				checked={modo === 'avanzado'}
+				onchange={(e) => {
+					elegirModo('avanzado');
+					(e.currentTarget as HTMLInputElement).checked = modo === 'avanzado';
+				}}
+			/>
+			Avanzado
+		</label>
+	</fieldset>
+
+	<button
+		type="button"
+		class="enlace"
+		onclick={() => {
+			menuAbierto = false;
+			acercaDe.showModal();
+		}}
+	>
+		Acerca de
+	</button>
+	<p class="nota">Funciona sin cuenta y sin conexión. Tu trabajo se queda en tu dispositivo.</p>
+</aside>
+
+<dialog bind:this={acercaDe} class="dialogo" aria-labelledby="titulo-acerca">
+	<h2 id="titulo-acerca">Acerca de RS Topografía</h2>
+	<p>
+		App libre para hacer topografía desde el celular. Nace del complemento de FreeCAD
+		<a href="https://github.com/Ricky06202/freecad-topografia" target="_blank" rel="noopener">
+			freecad-topografia
+		</a>.
+	</p>
+	<p class="advertencia">
+		<strong>Planos no certificados.</strong> Los datos de origen, las unidades y los requisitos locales
+		los verifica un profesional en cada entrega.
+	</p>
+	<p>
+		Código abierto con licencia
+		<a href="https://github.com/rsanjur-dev/rs-topografia" target="_blank" rel="noopener">
+			GPL-3.0-or-later
+		</a>.
+	</p>
+	<form method="dialog"><button class="principal">Cerrar</button></form>
+</dialog>
+
+<style>
+	.barra {
+		position: fixed;
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		padding: 4px;
+		border: 1px solid var(--borde);
+		border-radius: 16px;
+		background: var(--panel);
+		box-shadow: var(--sombra);
+		backdrop-filter: blur(8px);
+		max-width: calc(100vw - 16px);
+	}
+
+	.arriba {
+		top: calc(env(safe-area-inset-top) + 8px);
+	}
+
+	.abajo {
+		bottom: calc(env(safe-area-inset-bottom) + 12px);
+		gap: 6px;
+		padding: 6px;
+	}
+
+	.separador {
+		width: 1px;
+		height: 24px;
+		margin: 0 2px;
+		background: var(--borde);
+	}
+
+	/* En pantallas de 320 px los 6 iconos y 2 separadores caben justos. */
+	@media (max-width: 359px) {
+		.arriba :global(.boton) {
+			width: 40px;
+		}
+		.separador {
+			margin: 0;
+		}
+	}
+
+	.aviso {
+		position: fixed;
+		left: 50%;
+		bottom: calc(env(safe-area-inset-bottom) + 84px);
+		transform: translateX(-50%);
+		margin: 0;
+		padding: 8px 14px;
+		border-radius: 10px;
+		background: var(--tinta);
+		color: white;
+		font-size: 14px;
+		text-align: center;
+		width: max-content;
+		max-width: calc(100vw - 32px);
+	}
+
+	.velo {
+		position: fixed;
+		inset: 0;
+		border: 0;
+		background: rgb(23 48 43 / 0.3);
+	}
+
+	.lateral {
+		position: fixed;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		width: min(300px, 86vw);
+		padding: calc(env(safe-area-inset-top) + 12px) 16px 16px;
+		background: white;
+		box-shadow: var(--sombra);
+		transform: translateX(-105%);
+		transition: transform 0.2s ease;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+
+	.lateral.abierto {
+		transform: none;
+	}
+
+	.cabeza {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.cabeza strong {
+		flex: 1;
+	}
+
+	.modo {
+		display: flex;
+		gap: 16px;
+		border: 1px solid var(--borde);
+		border-radius: 12px;
+		padding: 8px 12px 12px;
+	}
+
+	.modo label {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 32px;
+	}
+
+	.enlace {
+		text-align: left;
+		padding: 10px 12px;
+		border: 0;
+		border-radius: 10px;
+		background: var(--suave);
+		color: var(--tinta);
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.nota {
+		margin: auto 0 0;
+		color: var(--tinta-suave);
+		font-size: 14px;
+	}
+
+	.dialogo {
+		width: min(440px, calc(100vw - 32px));
+		border: 0;
+		border-radius: 16px;
+		padding: 20px;
+		box-shadow: var(--sombra);
+		color: var(--tinta);
+	}
+
+	.dialogo::backdrop {
+		background: rgb(23 48 43 / 0.35);
+	}
+
+	.dialogo h2 {
+		margin-top: 0;
+		font-size: 20px;
+	}
+
+	.dialogo a {
+		color: var(--marca);
+	}
+
+	.advertencia {
+		padding: 10px 12px;
+		border-radius: 10px;
+		background: #fff6e0;
+	}
+
+	.principal {
+		width: 100%;
+		min-height: 44px;
+		border: 0;
+		border-radius: 12px;
+		background: var(--marca);
+		color: white;
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+</style>
