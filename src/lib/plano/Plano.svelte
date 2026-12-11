@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import {
+		aMundo,
 		aPantalla,
 		acercar,
 		decimalesEtiqueta,
@@ -10,19 +11,29 @@
 	} from './vista';
 	import { teselasVisibles } from '#lib/geo/teselas';
 	import type { ProveedorImagen } from '#lib/geo/imagen';
+	import type { Dibujo } from '#lib/proyecto/dibujo';
 
 	// Plano a pantalla completa con cuadrícula, arrastre y zoom (rueda o pellizco).
 	// Es provisional: el spike de MLightCAD (issue #5) lo reemplaza detrás de un adaptador.
 	let {
 		vista = $bindable({ centroEste: 0, centroNorte: 0, escala: 4 }),
 		satelital = null,
-		onerrorimagen
+		onerrorimagen,
+		dibujo = null,
+		seleccion = -1,
+		ontoque
 	}: {
 		vista?: Vista;
 		/** Proveedor de imagen satelital (F9); null = vista satelital apagada. */
 		satelital?: ProveedorImagen | null;
 		/** Se llama cuando una tesela no carga (p. ej., sin internet). */
 		onerrorimagen?: () => void;
+		/** Puntos y recorridos a dibujar. */
+		dibujo?: Dibujo | null;
+		/** Índice del recorrido resaltado (-1 = ninguno). */
+		seleccion?: number;
+		/** Toque o clic sin arrastrar, en coordenadas del mundo. */
+		ontoque?: (este: number, norte: number) => void;
 	} = $props();
 
 	// Teselas ya pedidas, por URL. No es estado de la vista: al cargar una se redibuja.
@@ -136,6 +147,8 @@
 			}
 		}
 
+		if (dibujo) dibujarDibujo(ctx, dibujo);
+
 		// Flecha del Norte.
 		ctx.save();
 		ctx.translate(ancho - 28, 92);
@@ -153,6 +166,59 @@
 		ctx.restore();
 	}
 
+	function dibujarDibujo(ctx: CanvasRenderingContext2D, d: Dibujo) {
+		const p = (e: number, n: number) => aPantalla(vista, ancho, alto, e, n);
+		const trazo = satelital ? '#ffd23f' : '#0c8075';
+		const relleno = satelital ? 'rgb(255 210 63 / 0.18)' : 'rgb(12 128 117 / 0.1)';
+		const resaltado = '#ff7a1a';
+		ctx.lineJoin = 'round';
+		d.recorridos.forEach((r, i) => {
+			if (r.vertices.length < 2) return;
+			const elegido = i === seleccion;
+			ctx.beginPath();
+			r.vertices.forEach((v, k) => {
+				const q = p(v.este, v.norte);
+				if (k) ctx.lineTo(q.x, q.y);
+				else ctx.moveTo(q.x, q.y);
+			});
+			if (r.cerrado) {
+				ctx.closePath();
+				ctx.fillStyle = elegido ? 'rgb(255 122 26 / 0.25)' : relleno;
+				ctx.fill();
+			}
+			ctx.setLineDash(r.cerrado ? [] : [6, 4]);
+			ctx.lineWidth = elegido ? 3 : 2;
+			ctx.strokeStyle = elegido ? resaltado : trazo;
+			ctx.stroke();
+		});
+		ctx.setLineDash([]);
+
+		// Puntos; los nombres solo cuando no se amontonan.
+		const visibles = d.puntos
+			.map((pt) => ({ pt, q: p(pt.este, pt.norte) }))
+			.filter(({ q }) => q.x > -20 && q.x < ancho + 20 && q.y > -20 && q.y < alto + 20);
+		const conNombre = visibles.length <= 250;
+		ctx.font = '12px system-ui, sans-serif';
+		ctx.textBaseline = 'bottom';
+		for (const { pt, q } of visibles) {
+			ctx.beginPath();
+			ctx.arc(q.x, q.y, 3.5, 0, Math.PI * 2);
+			ctx.fillStyle = satelital ? '#ffffff' : '#17302b';
+			ctx.fill();
+			ctx.lineWidth = 1.5;
+			ctx.strokeStyle = trazo;
+			ctx.stroke();
+			if (conNombre) {
+				ctx.lineWidth = 3;
+				ctx.strokeStyle = satelital ? 'rgb(0 0 0 / 0.7)' : 'rgb(255 255 255 / 0.85)';
+				ctx.strokeText(pt.nombre, q.x + 5, q.y - 3);
+				ctx.fillStyle = satelital ? '#ffffff' : '#17302b';
+				ctx.fillText(pt.nombre, q.x + 5, q.y - 3);
+			}
+		}
+		ctx.textBaseline = 'alphabetic';
+	}
+
 	$effect(() => {
 		// Redibuja cuando cambian la vista o el tamaño.
 		void vista.escala;
@@ -162,6 +228,8 @@
 		void alto;
 		void satelital;
 		void cargadas;
+		void dibujo;
+		void seleccion;
 		dibujar();
 	});
 
@@ -170,9 +238,14 @@
 		return { x: e.clientX - r.left, y: e.clientY - r.top };
 	}
 
+	// Para distinguir un toque de un arrastre.
+	let inicioToque: { x: number; y: number } | null = null;
+
 	function abajoPuntero(e: PointerEvent) {
 		lienzo.setPointerCapture(e.pointerId);
-		punteros.set(e.pointerId, local(e));
+		const p = local(e);
+		punteros.set(e.pointerId, p);
+		inicioToque = punteros.size === 1 ? p : null;
 	}
 
 	function moverPuntero(e: PointerEvent) {
@@ -193,6 +266,17 @@
 	}
 
 	function arribaPuntero(e: PointerEvent) {
+		const p = local(e);
+		if (
+			e.type === 'pointerup' &&
+			inicioToque &&
+			punteros.size === 1 &&
+			Math.hypot(p.x - inicioToque.x, p.y - inicioToque.y) < 6
+		) {
+			const m = aMundo(vista, ancho, alto, p.x, p.y);
+			ontoque?.(m.este, m.norte);
+		}
+		if (punteros.size > 1) inicioToque = null;
 		punteros.delete(e.pointerId);
 	}
 
