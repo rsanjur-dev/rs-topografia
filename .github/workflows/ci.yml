@@ -28,6 +28,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run lint
+      - run: npm run gen
       - run: npm run check
       - run: npm run build
       - name: Preview Worker
