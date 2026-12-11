@@ -20,7 +20,8 @@
 	// Propuesta: Carta por defecto, que es la hoja usual en Panamá.
 	let hoja = $state<Hoja>('carta');
 	let dialogo: HTMLDialogElement;
-	const fecha = new Date().toLocaleDateString('es-PA');
+	// Propuesta: fecha larga, para que no se confunda día y mes.
+	const fecha = new Date().toLocaleDateString('es-PA', { dateStyle: 'long' });
 
 	const resultado = $derived.by(() => {
 		try {

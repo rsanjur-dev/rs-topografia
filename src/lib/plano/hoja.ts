@@ -165,7 +165,7 @@ export function planoSvg(d: Dibujo, o: OpcionesPlano): { svg: string; escala: nu
 	let ky = cajY + 7;
 	t(cx, ky, o.nombre, 3.6, ' font-weight="bold"');
 	ky += 6;
-	t(cx, ky, `Escala 1:${escala}    Hoja ${hoja.nombre}`, 2.6);
+	t(cx, ky, `Escala 1:${escala} · Hoja ${hoja.nombre}`, 2.6);
 	ky += 4.5;
 	t(cx, ky, `Fecha: ${o.fecha}`, 2.6);
 	ky += 4.5;
