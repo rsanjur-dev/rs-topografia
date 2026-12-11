@@ -11,6 +11,7 @@
 	import { decodificarInforme, type InformeSight } from '#lib/sight/sight';
 	import VistaPreviaSight from '#lib/sight/VistaPreviaSight.svelte';
 	import PanelMedir from '#lib/medir/PanelMedir.svelte';
+	import DialogoPlano from '#lib/plano/DialogoPlano.svelte';
 	import {
 		cajaDibujo,
 		dibujoDesdeInforme,
@@ -61,6 +62,7 @@
 	/** Puntos elegidos para Trazar, en el orden de los toques (F4). */
 	let elegidos = $state<string[]>([]);
 	let eligiendoRecuadro = $state(false);
+	let haciendoPlano = $state(false);
 	let nombreProyecto = $state('Proyecto');
 	let sinGuardar = $state(false);
 	let manija: ManijaArchivo | null = null;
@@ -490,6 +492,16 @@
 	/>
 {/if}
 
+{#if haciendoPlano && dibujo}
+	<DialogoPlano
+		{dibujo}
+		nombre={nombreProyecto}
+		parcela={seleccion >= 0 ? seleccion : undefined}
+		crs={dibujoEnPanama(dibujo) ? 'UTM 17N (WGS 84)' : undefined}
+		oncerrar={() => (haciendoPlano = false)}
+	/>
+{/if}
+
 {#if resumen}
 	<PanelMedir {resumen} oncerrar={() => (seleccion = -1)} />
 {/if}
@@ -500,6 +512,12 @@
 			etiqueta={h.etiqueta}
 			activo={herramienta === h.id}
 			onclick={() => {
+				// Plano es una acción: abre la hoja sin cambiar de herramienta.
+				if (h.id === 'plano') {
+					if (dibujo && cajaDibujo(dibujo)) haciendoPlano = true;
+					else avisar('Primero agrega o abre puntos para hacer el plano');
+					return;
+				}
 				herramienta = h.id;
 				eligiendoRecuadro = false;
 				if (h.id === 'puntos') {
@@ -512,7 +530,7 @@
 							? `${elegidosTexto()}. Elige línea o polígono`
 							: 'Toca los puntos que quieres unir'
 					);
-				} else if (h.id === 'plano') avisar(`${h.etiqueta} llega en la próxima versión`);
+				}
 			}}
 		>
 			<img src={asset(h.icono)} alt="" />
