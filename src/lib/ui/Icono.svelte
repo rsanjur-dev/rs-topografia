@@ -9,7 +9,10 @@
 		| 'rehacer'
 		| 'cerrar'
 		| 'centrar'
-		| 'teclado';
+		| 'teclado'
+		| 'recuadro'
+		| 'linea'
+		| 'poligono';
 
 	let { nombre }: { nombre: NombreIcono } = $props();
 </script>
@@ -50,5 +53,15 @@
 	{:else if nombre === 'teclado'}
 		<rect x="3" y="6" width="18" height="12" rx="2" />
 		<path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" />
+	{:else if nombre === 'recuadro'}
+		<rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 3" />
+		<circle cx="10" cy="11" r="1.2" fill="currentColor" />
+		<circle cx="15" cy="15" r="1.2" fill="currentColor" />
+	{:else if nombre === 'linea'}
+		<path d="M4 18 10 8l5 6 5-9" />
+		<circle cx="4" cy="18" r="1.6" fill="currentColor" />
+		<circle cx="20" cy="5" r="1.6" fill="currentColor" />
+	{:else if nombre === 'poligono'}
+		<path d="M5 8 12 4l7 5-2 10H7z" fill="currentColor" fill-opacity="0.15" />
 	{/if}
 </svg>

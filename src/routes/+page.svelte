@@ -21,6 +21,13 @@
 	} from '#lib/proyecto/dibujo';
 	import { agregarPunto, dibujoVacio, Historial, siguienteNombre } from '#lib/proyecto/edicion';
 	import DialogoPunto from '#lib/proyecto/DialogoPunto.svelte';
+	import {
+		alternar,
+		ordenPerimetral,
+		puntoCercano,
+		puntosEnRecuadro,
+		trazar
+	} from '#lib/proyecto/trazar';
 	import { EXTENSION, escribirRstopo, leerRstopo, nombreDeArchivo } from '#lib/proyecto/archivo';
 	import {
 		Cancelado,
@@ -51,6 +58,9 @@
 	let puedeDeshacer = $state(false);
 	let puedeRehacer = $state(false);
 	let escribiendoPunto = $state(false);
+	/** Puntos elegidos para Trazar, en el orden de los toques (F4). */
+	let elegidos = $state<string[]>([]);
+	let eligiendoRecuadro = $state(false);
 	let nombreProyecto = $state('Proyecto');
 	let sinGuardar = $state(false);
 	let manija: ManijaArchivo | null = null;
@@ -188,6 +198,7 @@
 	/** Pone un dibujo recién abierto: historial limpio, sin cambios y encuadrado. */
 	function ponerDibujo(nuevo: Dibujo, nombre: string) {
 		dibujo = historial.reiniciar(nuevo);
+		elegidos = [];
 		actualizarHistorial();
 		seleccion = -1;
 		nombreProyecto = nombre;
@@ -244,8 +255,50 @@
 			return;
 		}
 		if (!dibujo) return;
-		// Propuesta: tocar una parcela abre Medir; tocar fuera lo cierra.
+		// Propuesta: tocar cerca de un punto (18 px) lo elige o lo quita, en el orden de los toques.
+		const punto = puntoCercano(dibujo, este, norte, 18 / vista.escala);
+		if (punto) {
+			elegidos = alternar(elegidos, punto);
+			seleccion = -1;
+			avisar(elegidosTexto());
+			return;
+		}
+		if (herramienta === 'trazar') {
+			avisar('Toca los puntos que quieres unir');
+			return;
+		}
+		// Propuesta: tocar una parcela abre Medir; tocar fuera lo cierra y suelta los puntos.
 		seleccion = parcelaEn(dibujo, este, norte);
+		if (seleccion < 0) elegidos = [];
+	}
+
+	function elegidosTexto() {
+		const n = elegidos.length;
+		return n ? `${n} ${n === 1 ? 'punto elegido' : 'puntos elegidos'}` : 'Ningún punto elegido';
+	}
+
+	/** Propuesta: con recuadro, los puntos se ordenan alrededor del centro (se puede retocar). */
+	function elegirEnRecuadro(c: { minE: number; maxE: number; minN: number; maxN: number }) {
+		eligiendoRecuadro = false;
+		if (!dibujo) return;
+		const nuevos = puntosEnRecuadro(dibujo, c).filter((n) => !elegidos.includes(n));
+		elegidos = ordenPerimetral(dibujo, [...elegidos, ...nuevos]);
+		avisar(elegidosTexto());
+	}
+
+	function hacerTrazo(cerrado: boolean) {
+		if (!dibujo) return;
+		try {
+			const nuevo = trazar(dibujo, elegidos, cerrado);
+			cambiarDibujo(nuevo);
+			elegidos = [];
+			const r = nuevo.recorridos.at(-1)!;
+			// Propuesta: un polígono recién trazado abre Medir.
+			if (cerrado) seleccion = nuevo.recorridos.length - 1;
+			avisar(`${r.nombre} trazada`);
+		} catch (error) {
+			avisar(error instanceof Error ? error.message : String(error));
+		}
 	}
 
 	// Al tocar no hay más precisión que el milímetro.
@@ -275,6 +328,7 @@
 	function deshacer() {
 		if (!historial.puedeDeshacer) return;
 		dibujo = historial.deshacer();
+		elegidos = [];
 		sinGuardar = true;
 		seleccion = -1;
 		actualizarHistorial();
@@ -283,6 +337,7 @@
 	function rehacer() {
 		if (!historial.puedeRehacer) return;
 		dibujo = historial.rehacer();
+		elegidos = [];
 		sinGuardar = true;
 		seleccion = -1;
 		actualizarHistorial();
@@ -296,6 +351,7 @@
 	function nuevoDibujo() {
 		if (!dibujo || !confirmarReemplazo()) return;
 		dibujo = historial.reiniciar(null);
+		elegidos = [];
 		seleccion = -1;
 		actualizarHistorial();
 		nombreProyecto = 'Proyecto';
@@ -337,7 +393,10 @@
 	satelital={satelital ? proveedorSatelital : null}
 	{dibujo}
 	{seleccion}
+	{elegidos}
+	recuadro={eligiendoRecuadro}
 	ontoque={tocarPlano}
+	onrecuadro={elegirEnRecuadro}
 	onerrorimagen={() => {
 		if (!navigator.onLine) apagarSatelital('Sin internet: apagué la vista satelital');
 	}}
@@ -379,7 +438,33 @@
 	/>
 {/if}
 
-{#if herramienta === 'puntos'}
+{#if herramienta === 'seleccionar' || herramienta === 'trazar'}
+	<div class="contextual" role="toolbar" aria-label="Opciones de selección">
+		<BotonIcono
+			etiqueta="Elegir con recuadro"
+			activo={eligiendoRecuadro}
+			onclick={() => {
+				eligiendoRecuadro = !eligiendoRecuadro;
+				if (eligiendoRecuadro) avisar('Arrastra para encerrar los puntos');
+			}}
+		>
+			<Icono nombre="recuadro" />
+		</BotonIcono>
+		{#if herramienta === 'trazar'}
+			<BotonIcono etiqueta="Trazar línea abierta" onclick={() => hacerTrazo(false)}>
+				<Icono nombre="linea" />
+			</BotonIcono>
+			<BotonIcono etiqueta="Trazar polígono cerrado" onclick={() => hacerTrazo(true)}>
+				<Icono nombre="poligono" />
+			</BotonIcono>
+		{/if}
+		{#if elegidos.length}
+			<BotonIcono etiqueta="Soltar los puntos elegidos" onclick={() => (elegidos = [])}>
+				<Icono nombre="cerrar" />
+			</BotonIcono>
+		{/if}
+	</div>
+{:else if herramienta === 'puntos'}
 	<div class="contextual" role="toolbar" aria-label="Opciones de Puntos">
 		<BotonIcono etiqueta="Escribir coordenadas" onclick={() => (escribiendoPunto = true)}>
 			<Icono nombre="teclado" />
@@ -415,10 +500,18 @@
 			activo={herramienta === h.id}
 			onclick={() => {
 				herramienta = h.id;
+				eligiendoRecuadro = false;
 				if (h.id === 'puntos') {
 					seleccion = -1;
 					avisar('Toca el plano para agregar un punto');
-				} else if (h.id !== 'seleccionar') avisar(`${h.etiqueta} llega en la próxima versión`);
+				} else if (h.id === 'trazar') {
+					seleccion = -1;
+					avisar(
+						elegidos.length
+							? `${elegidosTexto()}. Elige línea o polígono`
+							: 'Toca los puntos que quieres unir'
+					);
+				} else if (h.id === 'plano') avisar(`${h.etiqueta} llega en la próxima versión`);
 			}}
 		>
 			<img src={asset(h.icono)} alt="" />
@@ -550,6 +643,9 @@
 		position: fixed;
 		right: 12px;
 		bottom: calc(env(safe-area-inset-bottom) + 84px);
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
 		padding: 4px;
 		border: 1px solid var(--borde);
 		border-radius: 14px;

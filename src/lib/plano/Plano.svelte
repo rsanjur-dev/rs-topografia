@@ -21,7 +21,10 @@
 		onerrorimagen,
 		dibujo = null,
 		seleccion = -1,
-		ontoque
+		elegidos = [],
+		recuadro = false,
+		ontoque,
+		onrecuadro
 	}: {
 		vista?: Vista;
 		/** Proveedor de imagen satelital (F9); null = vista satelital apagada. */
@@ -34,7 +37,15 @@
 		seleccion?: number;
 		/** Toque o clic sin arrastrar, en coordenadas del mundo. */
 		ontoque?: (este: number, norte: number) => void;
+		/** Nombres de los puntos elegidos, en orden (F4). */
+		elegidos?: readonly string[];
+		/** Si es true, arrastrar con un dedo dibuja un recuadro en vez de mover el plano. */
+		recuadro?: boolean;
+		/** Recuadro terminado, en coordenadas del mundo. */
+		onrecuadro?: (caja: { minE: number; maxE: number; minN: number; maxN: number }) => void;
 	} = $props();
+
+	let caja = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
 	// Teselas ya pedidas, por URL. No es estado de la vista: al cargar una se redibuja.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -217,6 +228,40 @@
 			}
 		}
 		ctx.textBaseline = 'alphabetic';
+
+		// Puntos elegidos: aro naranja y, con dos o más, la línea que saldría al trazar.
+		if (elegidos.length) {
+			const pts = elegidos.flatMap((n) => {
+				const pt = d.puntos.find((q) => q.nombre === n);
+				return pt ? [p(pt.este, pt.norte)] : [];
+			});
+			ctx.strokeStyle = resaltado;
+			if (pts.length > 1) {
+				ctx.setLineDash([5, 5]);
+				ctx.lineWidth = 2;
+				ctx.beginPath();
+				pts.forEach((q, k) => (k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+				ctx.stroke();
+				ctx.setLineDash([]);
+			}
+			ctx.lineWidth = 2.5;
+			for (const q of pts) {
+				ctx.beginPath();
+				ctx.arc(q.x, q.y, 8, 0, Math.PI * 2);
+				ctx.stroke();
+			}
+		}
+		if (caja) {
+			ctx.setLineDash([6, 4]);
+			ctx.lineWidth = 1.5;
+			ctx.strokeStyle = resaltado;
+			ctx.fillStyle = 'rgb(255 122 26 / 0.08)';
+			const x = Math.min(caja.x0, caja.x1);
+			const y = Math.min(caja.y0, caja.y1);
+			ctx.fillRect(x, y, Math.abs(caja.x1 - caja.x0), Math.abs(caja.y1 - caja.y0));
+			ctx.strokeRect(x, y, Math.abs(caja.x1 - caja.x0), Math.abs(caja.y1 - caja.y0));
+			ctx.setLineDash([]);
+		}
 	}
 
 	$effect(() => {
@@ -230,6 +275,8 @@
 		void cargadas;
 		void dibujo;
 		void seleccion;
+		void elegidos;
+		void caja;
 		dibujar();
 	});
 
@@ -246,13 +293,16 @@
 		const p = local(e);
 		punteros.set(e.pointerId, p);
 		inicioToque = punteros.size === 1 ? p : null;
+		caja = recuadro && punteros.size === 1 ? { x0: p.x, y0: p.y, x1: p.x, y1: p.y } : null;
 	}
 
 	function moverPuntero(e: PointerEvent) {
 		const anterior = punteros.get(e.pointerId);
 		if (!anterior) return;
 		const ahora = local(e);
-		if (punteros.size === 1) {
+		if (caja && punteros.size === 1) {
+			caja = { ...caja, x1: ahora.x, y1: ahora.y };
+		} else if (punteros.size === 1) {
 			vista = desplazar(vista, ahora.x - anterior.x, ahora.y - anterior.y);
 		} else if (punteros.size === 2) {
 			const otro = [...punteros].find(([id]) => id !== e.pointerId)![1];
@@ -267,6 +317,14 @@
 
 	function arribaPuntero(e: PointerEvent) {
 		const p = local(e);
+		if (caja && e.type === 'pointerup' && Math.hypot(p.x - caja.x0, p.y - caja.y0) >= 6) {
+			const a = aMundo(vista, ancho, alto, caja.x0, caja.y0);
+			const b = aMundo(vista, ancho, alto, p.x, p.y);
+			onrecuadro?.({ minE: a.este, maxE: b.este, minN: a.norte, maxN: b.norte });
+			caja = null;
+			inicioToque = null;
+		}
+		if (punteros.size > 1) caja = null;
 		if (
 			e.type === 'pointerup' &&
 			inicioToque &&
@@ -278,6 +336,7 @@
 		}
 		if (punteros.size > 1) inicioToque = null;
 		punteros.delete(e.pointerId);
+		if (!punteros.size) caja = null;
 	}
 
 	function rueda(e: WheelEvent) {
