@@ -35,6 +35,7 @@ export function aProyecto(d: Dibujo, nombre: string): Proyecto {
 		ids.set(p.nombre, id);
 		const punto: PuntoArchivo = { id, nombre: p.nombre, este: p.este, norte: p.norte };
 		if (p.cota !== undefined) punto.cota = p.cota;
+		if (p.descripcion) punto.descripcion = p.descripcion;
 		return punto;
 	});
 	const trazos = d.recorridos.map((r, i) => {
@@ -132,7 +133,8 @@ export function leerRstopo(texto: string): { dibujo: Dibujo; nombre: string } {
 			!nombre ||
 			!esNumero(punto.este) ||
 			!esNumero(punto.norte) ||
-			(punto.cota !== undefined && !esNumero(punto.cota))
+			(punto.cota !== undefined && !esNumero(punto.cota)) ||
+			(punto.descripcion !== undefined && typeof punto.descripcion !== 'string')
 		) {
 			throw new Error(`El punto ${nombre || 'sin nombre'} tiene datos inválidos`);
 		}

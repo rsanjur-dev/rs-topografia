@@ -29,6 +29,8 @@ export function agregarPunto(d: Dibujo, punto: Punto): Dibujo {
 	}
 	const nuevo: Punto = { nombre, este: punto.este, norte: punto.norte };
 	if (punto.cota !== undefined) nuevo.cota = punto.cota;
+	const descripcion = punto.descripcion?.trim();
+	if (descripcion) nuevo.descripcion = descripcion;
 	return { ...d, puntos: [...d.puntos, nuevo] };
 }
 

@@ -262,7 +262,13 @@
 		if (punto) {
 			elegidos = alternar(elegidos, punto);
 			seleccion = -1;
-			avisar(elegidosTexto());
+			// Propuesta: al elegir un punto con descripción, el aviso la muestra.
+			const descripcion = dibujo.puntos.find((p) => p.nombre === punto)?.descripcion;
+			avisar(
+				descripcion && elegidos.includes(punto)
+					? `Punto ${punto}: ${descripcion} · ${elegidosTexto()}`
+					: elegidosTexto()
+			);
 			return;
 		}
 		if (herramienta === 'trazar') {

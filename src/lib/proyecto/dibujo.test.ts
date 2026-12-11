@@ -53,6 +53,14 @@ describe('dibujoDesdeInforme', () => {
 		expect(dibujo.recorridos.map((r) => r.cerrado)).toEqual([true, true, false]);
 	});
 
+	it('conserva la descripción de Sight y descarta la vacía o de guiones', () => {
+		const d = dibujoDesdeInforme(
+			leerSight('1,100,200,3,--------\n2,101,201,4,poste\n3,102,202,5,\n')
+		);
+		expect(d.puntos.map((q) => q.descripcion)).toEqual([undefined, 'poste', undefined]);
+		expect(d.puntos[0]).not.toHaveProperty('descripcion');
+	});
+
 	it('mide las parcelas cerradas y no los recorridos abiertos', () => {
 		expect(dibujo.recorridos[0].medicion?.areaM2).toBeCloseTo(50);
 		expect(dibujo.recorridos[2].medicion).toBeNull();
