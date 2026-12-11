@@ -62,3 +62,9 @@ export function pasoCuadricula(escala: number, minPx = 48): number {
 	}
 	return 10 * potencia;
 }
+
+/** Decimales para rotular la cuadrícula según su paso (no según el valor, que puede ser 0 o negativo). */
+export function decimalesEtiqueta(paso: number): number {
+	if (!(paso > 0) || paso >= 1) return 0;
+	return Math.min(4, Math.ceil(-Math.log10(paso) - 1e-9));
+}

@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { aPantalla, acercar, desplazar, pasoCuadricula, type Vista } from './vista';
+	import {
+		aPantalla,
+		acercar,
+		decimalesEtiqueta,
+		desplazar,
+		pasoCuadricula,
+		type Vista
+	} from './vista';
 
 	// Plano a pantalla completa con cuadrícula, arrastre y zoom (rueda o pellizco).
 	// Es provisional: el spike de MLightCAD (issue #5) lo reemplaza detrás de un adaptador.
@@ -14,8 +21,8 @@
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const punteros = new Map<number, { x: number; y: number }>();
 
-	function formato(metros: number) {
-		const decimales = metros < 1 ? Math.min(4, Math.ceil(-Math.log10(metros))) : 0;
+	function formato(metros: number, paso: number) {
+		const decimales = decimalesEtiqueta(paso);
 		return metros.toLocaleString('es-PA', {
 			minimumFractionDigits: decimales,
 			maximumFractionDigits: decimales
@@ -50,7 +57,7 @@
 			ctx.stroke();
 			if (mayor) {
 				ctx.fillStyle = '#6b8a83';
-				ctx.fillText(formato(e), x + 3, alto - 6);
+				ctx.fillText(formato(e, paso), x + 3, alto - 6);
 			}
 		}
 		for (let n = Math.ceil(abajo / paso) * paso; n <= abajo + alto / vista.escala; n += paso) {
@@ -63,7 +70,7 @@
 			ctx.stroke();
 			if (mayor) {
 				ctx.fillStyle = '#6b8a83';
-				ctx.fillText(formato(n), 4, y - 3);
+				ctx.fillText(formato(n, paso), 4, y - 3);
 			}
 		}
 

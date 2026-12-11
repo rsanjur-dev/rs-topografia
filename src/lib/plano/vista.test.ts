@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { aMundo, aPantalla, acercar, desplazar, pasoCuadricula, type Vista } from './vista';
+import {
+	aMundo,
+	aPantalla,
+	acercar,
+	decimalesEtiqueta,
+	desplazar,
+	pasoCuadricula,
+	type Vista
+} from './vista';
 
 const v: Vista = { centroEste: 1000, centroNorte: 2000, escala: 2 };
 
@@ -36,5 +44,15 @@ describe('vista del plano', () => {
 		expect(pasoCuadricula(10, 48)).toBe(5);
 		expect(pasoCuadricula(100, 48)).toBe(0.5);
 		expect(pasoCuadricula(0.01, 48)).toBe(5000);
+	});
+
+	it('los rótulos usan decimales según el paso, también en 0 y negativos', () => {
+		expect(decimalesEtiqueta(50)).toBe(0);
+		expect(decimalesEtiqueta(1)).toBe(0);
+		expect(decimalesEtiqueta(0.5)).toBe(1);
+		expect(decimalesEtiqueta(0.1)).toBe(1);
+		expect(decimalesEtiqueta(0.02)).toBe(2);
+		expect(decimalesEtiqueta(0.00001)).toBe(4);
+		expect(decimalesEtiqueta(0)).toBe(0);
 	});
 });
