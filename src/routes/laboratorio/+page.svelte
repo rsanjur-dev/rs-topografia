@@ -17,6 +17,10 @@
 			const { crearMotorMlightcad } = await import('#lib/plano/motor/mlightcad');
 			motor = await crearMotorMlightcad(contenedor);
 			anotar(`Motor listo: ${Math.round(ahora() - t0)} ms`);
+			const nav = navigator as Navigator & { deviceMemory?: number };
+			anotar(
+				`Equipo: ${nav.hardwareConcurrency ?? '?'} núcleos, ${nav.deviceMemory ?? '?'} GB, ${innerWidth}×${innerHeight} px, ${nav.userAgent}`
+			);
 		} catch (e) {
 			anotar(`Error al iniciar: ${e instanceof Error ? e.message : String(e)}`);
 		}

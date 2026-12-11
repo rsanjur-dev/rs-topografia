@@ -15,7 +15,7 @@ export async function crearMotorMlightcad(contenedor: HTMLElement): Promise<Moto
 		simpleUi: false
 	});
 	if (!gestor) throw new Error('No se pudo iniciar el motor del plano');
-	await gestor.newDocument();
+	if (!(await gestor.newDocument())) throw new Error('No se pudo crear el dibujo');
 
 	let caja: ReturnType<typeof cajaDe> = null;
 	/** Lo que se ve ahora: centro y tamaño en metros. */
@@ -27,7 +27,7 @@ export async function crearMotorMlightcad(contenedor: HTMLElement): Promise<Moto
 				new datos.AcGePoint2d(vista.e - vista.ancho / 2, vista.n - vista.alto / 2),
 				new datos.AcGePoint2d(vista.e + vista.ancho / 2, vista.n + vista.alto / 2)
 			),
-			0
+			1 // sin margen extra: el factor 0 de MLightCAD acerca al infinito y no se ve nada
 		);
 	}
 
