@@ -21,6 +21,14 @@
 	} from '#lib/proyecto/dibujo';
 	import { agregarPunto, dibujoVacio, Historial, siguienteNombre } from '#lib/proyecto/edicion';
 	import DialogoPunto from '#lib/proyecto/DialogoPunto.svelte';
+	import { EXTENSION, escribirRstopo, leerRstopo, nombreDeArchivo } from '#lib/proyecto/archivo';
+	import {
+		Cancelado,
+		elegirParaAbrir,
+		guardarTexto,
+		type ManijaArchivo
+	} from '#lib/proyecto/disco';
+	import { borrarCopia, guardarCopia, leerCopia } from '#lib/proyecto/recuperacion';
 	import type { Punto } from '#lib/core/geometria';
 
 	type Herramienta = 'seleccionar' | 'puntos' | 'trazar' | 'plano';
@@ -43,6 +51,10 @@
 	let puedeDeshacer = $state(false);
 	let puedeRehacer = $state(false);
 	let escribiendoPunto = $state(false);
+	let nombreProyecto = $state('Proyecto');
+	let sinGuardar = $state(false);
+	let manija: ManijaArchivo | null = null;
+	let recuperado = $state(false);
 	let seleccion = $state(-1);
 	let porAbrir = $state<{ nombre: string; texto: string } | null>(null);
 	let selectorArchivo: HTMLInputElement;
@@ -57,7 +69,45 @@
 		if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js');
 		const sinRed = () => apagarSatelital('Sin internet: apagué la vista satelital');
 		window.addEventListener('offline', sinRed);
+		recuperar();
 		return () => window.removeEventListener('offline', sinRed);
+	});
+
+	/** Propuesta: al abrir la app vuelve el último trabajo, guardado o no (F7). */
+	async function recuperar() {
+		const copia = await leerCopia();
+		if (copia && !dibujo) {
+			try {
+				const leido = leerRstopo(copia.texto);
+				ponerDibujo(leido.dibujo, copia.nombre);
+				sinGuardar = copia.sinGuardar;
+				avisar(sinGuardar ? 'Recuperé tu trabajo sin guardar' : `Abrí ${copia.nombre}`);
+			} catch {
+				await borrarCopia();
+			}
+		}
+		recuperado = true;
+		// Archivos .rstopo abiertos desde el sistema con la app instalada.
+		type Lanzamiento = { files: ManijaArchivo[] };
+		const cola = (window as { launchQueue?: { setConsumer(f: (l: Lanzamiento) => void): void } })
+			.launchQueue;
+		cola?.setConsumer(async ({ files }) => {
+			if (files[0] && confirmarReemplazo()) await abrirDesde(await files[0].getFile(), files[0]);
+		});
+	}
+
+	// Autoguardado: una copia en el navegador poco después de cada cambio.
+	$effect(() => {
+		if (!recuperado) return;
+		const d = dibujo;
+		const copia = d && {
+			texto: escribirRstopo(d, nombreProyecto),
+			nombre: nombreProyecto,
+			sinGuardar,
+			fecha: Date.now()
+		};
+		const espera = setTimeout(() => (copia ? guardarCopia(copia) : borrarCopia()), 800);
+		return () => clearTimeout(espera);
 	});
 
 	function apagarSatelital(motivo: string) {
@@ -99,36 +149,81 @@
 		);
 	}
 
-	function abrirArchivo() {
-		if (confirmarReemplazo()) selectorArchivo.click();
+	async function abrirArchivo() {
+		if (!confirmarReemplazo()) return;
+		try {
+			const elegida = await elegirParaAbrir();
+			if (!elegida) selectorArchivo.click();
+			else await abrirDesde(await elegida.getFile(), elegida);
+		} catch (error) {
+			if (!(error instanceof Cancelado)) avisar('No pude abrir el archivo');
+		}
 	}
 
 	async function elegirArchivo(e: Event & { currentTarget: HTMLInputElement }) {
 		const archivo = e.currentTarget.files?.[0];
 		e.currentTarget.value = '';
-		if (!archivo) return;
+		if (archivo) await abrirDesde(archivo, null);
+	}
+
+	/** Abre un proyecto .rstopo directamente, o muestra la vista previa de un informe de Sight. */
+	async function abrirDesde(archivo: File, desde: ManijaArchivo | null) {
 		try {
-			const texto = decodificarInforme(new Uint8Array(await archivo.arrayBuffer()));
+			const bytes = new Uint8Array(await archivo.arrayBuffer());
+			const texto = decodificarInforme(bytes);
+			if (archivo.name.toLowerCase().endsWith(EXTENSION) || texto.trimStart().startsWith('{')) {
+				const leido = leerRstopo(texto);
+				if (!cajaDibujo(leido.dibujo)) avisar('El proyecto no tiene puntos');
+				ponerDibujo(leido.dibujo, leido.nombre);
+				manija = desde;
+				avisar(`Abrí ${leido.nombre}`);
+				return;
+			}
 			porAbrir = { nombre: archivo.name, texto };
 		} catch (error) {
 			avisar(error instanceof Error ? error.message : 'No pude leer el archivo');
 		}
 	}
 
-	function abrirInforme(informe: InformeSight) {
-		porAbrir = null;
-		const nuevo = dibujoDesdeInforme(informe);
-		const caja = cajaDibujo(nuevo);
-		if (!caja) {
-			avisar('El archivo no trae puntos');
-			return;
-		}
+	/** Pone un dibujo recién abierto: historial limpio, sin cambios y encuadrado. */
+	function ponerDibujo(nuevo: Dibujo, nombre: string) {
 		dibujo = historial.reiniciar(nuevo);
 		actualizarHistorial();
 		seleccion = -1;
-		vista = vistaParaCaja(caja, innerWidth, innerHeight);
-		if (satelital && !dibujoEnPanama(nuevo)) {
-			satelital = false;
+		nombreProyecto = nombre;
+		manija = null;
+		sinGuardar = false;
+		const caja = cajaDibujo(nuevo);
+		if (caja) vista = vistaParaCaja(caja, innerWidth, innerHeight);
+		if (satelital && !dibujoEnPanama(nuevo)) satelital = false;
+	}
+
+	async function guardar() {
+		if (!dibujo) {
+			avisar('No hay nada que guardar todavía');
+			return;
+		}
+		try {
+			manija = await guardarTexto(escribirRstopo(dibujo, nombreProyecto), nombreProyecto, manija);
+			if (manija) nombreProyecto = nombreDeArchivo(manija.name);
+			sinGuardar = false;
+			avisar(manija ? `Guardado en ${manija.name}` : 'Descargué el proyecto');
+		} catch (error) {
+			if (!(error instanceof Cancelado)) avisar('No pude guardar el proyecto');
+		}
+	}
+
+	function abrirInforme(informe: InformeSight) {
+		const nombreInforme = porAbrir?.nombre ?? '';
+		porAbrir = null;
+		const nuevo = dibujoDesdeInforme(informe);
+		if (!cajaDibujo(nuevo)) {
+			avisar('El archivo no trae puntos');
+			return;
+		}
+		const conSatelital = satelital;
+		ponerDibujo(nuevo, nombreDeArchivo(nombreInforme));
+		if (conSatelital && !satelital) {
 			avisar('Apagué la vista satelital: el archivo no está en UTM 17N');
 			return;
 		}
@@ -168,6 +263,7 @@
 
 	function cambiarDibujo(nuevo: Dibujo | null) {
 		dibujo = historial.hacer(nuevo);
+		sinGuardar = true;
 		actualizarHistorial();
 	}
 
@@ -179,6 +275,7 @@
 	function deshacer() {
 		if (!historial.puedeDeshacer) return;
 		dibujo = historial.deshacer();
+		sinGuardar = true;
 		seleccion = -1;
 		actualizarHistorial();
 	}
@@ -186,13 +283,14 @@
 	function rehacer() {
 		if (!historial.puedeRehacer) return;
 		dibujo = historial.rehacer();
+		sinGuardar = true;
 		seleccion = -1;
 		actualizarHistorial();
 	}
 
-	/** Propuesta: antes de reemplazar el dibujo, se pide confirmar si hay cambios hechos a mano. */
+	/** Propuesta: antes de reemplazar el dibujo, se pide confirmar si hay cambios sin guardar. */
 	function confirmarReemplazo() {
-		return !historial.puedeDeshacer || confirm('Se perderán los puntos que agregaste. ¿Seguir?');
+		return !sinGuardar || confirm('Hay cambios sin guardar y se perderán. ¿Seguir?');
 	}
 
 	function nuevoDibujo() {
@@ -200,13 +298,17 @@
 		dibujo = historial.reiniciar(null);
 		seleccion = -1;
 		actualizarHistorial();
+		nombreProyecto = 'Proyecto';
+		manija = null;
+		sinGuardar = false;
 		avisar('Plano nuevo');
 	}
 
 	function atajo(e: KeyboardEvent) {
 		if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest('input, textarea')) return;
 		const tecla = e.key.toLowerCase();
-		if (tecla === 'z' && !e.shiftKey) deshacer();
+		if (tecla === 's') guardar();
+		else if (tecla === 'z' && !e.shiftKey) deshacer();
 		else if (tecla === 'y' || (tecla === 'z' && e.shiftKey)) rehacer();
 		else return;
 		e.preventDefault();
@@ -217,8 +319,6 @@
 		clearTimeout(temporizadorAviso);
 		temporizadorAviso = setTimeout(() => (aviso = ''), 2200);
 	}
-
-	const pronto = (que: string) => () => avisar(`${que} llega en la próxima versión`);
 
 	function elegirModo(nuevo: Modo) {
 		if (nuevo === 'avanzado') {
@@ -252,7 +352,7 @@
 	<BotonIcono etiqueta="Abrir" onclick={abrirArchivo}>
 		<Icono nombre="abrir" />
 	</BotonIcono>
-	<BotonIcono etiqueta="Guardar" onclick={pronto('Guardar')}><Icono nombre="guardar" /></BotonIcono>
+	<BotonIcono etiqueta="Guardar" onclick={guardar}><Icono nombre="guardar" /></BotonIcono>
 	<span class="separador"></span>
 	<BotonIcono etiqueta="Deshacer" deshabilitado={!puedeDeshacer} onclick={deshacer}>
 		<Icono nombre="deshacer" />
@@ -265,7 +365,7 @@
 <input
 	bind:this={selectorArchivo}
 	type="file"
-	accept=".asc,.txt,text/plain"
+	accept=".rstopo,.asc,.txt,text/plain,application/json"
 	hidden
 	onchange={elegirArchivo}
 />
