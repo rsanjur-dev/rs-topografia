@@ -438,7 +438,8 @@
 	/>
 {/if}
 
-{#if herramienta === 'seleccionar' || herramienta === 'trazar'}
+<!-- Propuesta: mientras Medir está abierto, su panel ocupa ese lugar y la barra se oculta. -->
+{#if (herramienta === 'seleccionar' || herramienta === 'trazar') && !resumen}
 	<div class="contextual" role="toolbar" aria-label="Opciones de selección">
 		<BotonIcono
 			etiqueta="Elegir con recuadro"
