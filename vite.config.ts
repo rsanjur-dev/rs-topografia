@@ -3,6 +3,11 @@ import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
+	// Clave pública de Esri para la vista satelital (F9). Va dentro del JS del navegador, como pide
+	// Esri para apps públicas; la protegen los referrers de la clave. Vacía si no hay secreto.
+	define: {
+		__CLAVE_ESRI__: JSON.stringify(process.env.PUBLIC_ESRI_API_KEY ?? '')
+	},
 	plugins: [
 		sveltekit({
 			compilerOptions: {
