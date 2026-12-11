@@ -8,11 +8,69 @@
 		pasoCuadricula,
 		type Vista
 	} from './vista';
+	import { teselasVisibles } from '#lib/geo/teselas';
+	import type { ProveedorImagen } from '#lib/geo/imagen';
 
 	// Plano a pantalla completa con cuadrícula, arrastre y zoom (rueda o pellizco).
 	// Es provisional: el spike de MLightCAD (issue #5) lo reemplaza detrás de un adaptador.
-	let { vista = $bindable({ centroEste: 0, centroNorte: 0, escala: 4 }) }: { vista?: Vista } =
-		$props();
+	let {
+		vista = $bindable({ centroEste: 0, centroNorte: 0, escala: 4 }),
+		satelital = null,
+		onerrorimagen
+	}: {
+		vista?: Vista;
+		/** Proveedor de imagen satelital (F9); null = vista satelital apagada. */
+		satelital?: ProveedorImagen | null;
+		/** Se llama cuando una tesela no carga (p. ej., sin internet). */
+		onerrorimagen?: () => void;
+	} = $props();
+
+	// Teselas ya pedidas, por URL. No es estado de la vista: al cargar una se redibuja.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const imagenes = new Map<string, HTMLImageElement>();
+	let cargadas = $state(0);
+
+	function imagen(url: string) {
+		let img = imagenes.get(url);
+		if (!img) {
+			img = new Image();
+			img.decoding = 'async';
+			img.onload = () => cargadas++;
+			img.onerror = () => {
+				imagenes.delete(url);
+				onerrorimagen?.();
+			};
+			img.src = url;
+			imagenes.set(url, img);
+			// Tope de memoria: suelta las más viejas.
+			if (imagenes.size > 400) imagenes.delete(imagenes.keys().next().value!);
+		}
+		return img;
+	}
+
+	function dibujarSatelital(
+		ctx: CanvasRenderingContext2D,
+		dpr: number,
+		proveedor: ProveedorImagen
+	) {
+		for (const t of teselasVisibles(vista, ancho, alto)) {
+			const img = imagen(proveedor.url(t.z, t.x, t.y));
+			if (!img.complete || !img.naturalWidth) continue;
+			// Transformación afín que lleva la tesela (256 px) a sus esquinas en pantalla.
+			const k = dpr / 256;
+			ctx.setTransform(
+				(t.ne.x - t.no.x) * k,
+				(t.ne.y - t.no.y) * k,
+				(t.so.x - t.no.x) * k,
+				(t.so.y - t.no.y) * k,
+				t.no.x * dpr,
+				t.no.y * dpr
+			);
+			// Medio píxel de más por lado para que no se vean costuras entre teselas.
+			ctx.drawImage(img, -0.5, -0.5, 257, 257);
+		}
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+	}
 
 	let lienzo: HTMLCanvasElement;
 	let ancho = $state(0);
@@ -40,6 +98,10 @@
 		const estilo = getComputedStyle(lienzo);
 		ctx.fillStyle = estilo.getPropertyValue('--fondo-plano').trim() || '#f4faf8';
 		ctx.fillRect(0, 0, ancho, alto);
+		if (satelital) dibujarSatelital(ctx, dpr, satelital);
+		const lineaMayor = satelital ? 'rgb(255 255 255 / 0.45)' : '#c9dfd9';
+		const lineaMenor = satelital ? 'rgb(255 255 255 / 0.18)' : '#e3efeb';
+		const rotulo = satelital ? '#ffffff' : '#6b8a83';
 
 		const paso = pasoCuadricula(vista.escala);
 		const izq = vista.centroEste - ancho / 2 / vista.escala;
@@ -50,26 +112,26 @@
 		for (let e = Math.ceil(izq / paso) * paso; e <= izq + ancho / vista.escala; e += paso) {
 			const { x } = aPantalla(vista, ancho, alto, e, 0);
 			const mayor = Math.abs(Math.round(e / paso) % 5) === 0;
-			ctx.strokeStyle = mayor ? '#c9dfd9' : '#e3efeb';
+			ctx.strokeStyle = mayor ? lineaMayor : lineaMenor;
 			ctx.beginPath();
 			ctx.moveTo(Math.round(x) + 0.5, 0);
 			ctx.lineTo(Math.round(x) + 0.5, alto);
 			ctx.stroke();
 			if (mayor) {
-				ctx.fillStyle = '#6b8a83';
+				ctx.fillStyle = rotulo;
 				ctx.fillText(formato(e, paso), x + 3, alto - 6);
 			}
 		}
 		for (let n = Math.ceil(abajo / paso) * paso; n <= abajo + alto / vista.escala; n += paso) {
 			const { y } = aPantalla(vista, ancho, alto, 0, n);
 			const mayor = Math.abs(Math.round(n / paso) % 5) === 0;
-			ctx.strokeStyle = mayor ? '#c9dfd9' : '#e3efeb';
+			ctx.strokeStyle = mayor ? lineaMayor : lineaMenor;
 			ctx.beginPath();
 			ctx.moveTo(0, Math.round(y) + 0.5);
 			ctx.lineTo(ancho, Math.round(y) + 0.5);
 			ctx.stroke();
 			if (mayor) {
-				ctx.fillStyle = '#6b8a83';
+				ctx.fillStyle = rotulo;
 				ctx.fillText(formato(n, paso), 4, y - 3);
 			}
 		}
@@ -98,6 +160,8 @@
 		void vista.centroNorte;
 		void ancho;
 		void alto;
+		void satelital;
+		void cargadas;
 		dibujar();
 	});
 
@@ -153,6 +217,9 @@
 		onpointerup={arribaPuntero}
 		onpointercancel={arribaPuntero}
 	></canvas>
+	{#if satelital}
+		<p class="atribucion">{satelital.atribucion}</p>
+	{/if}
 </div>
 
 <style>
@@ -168,6 +235,21 @@
 		height: 100%;
 		touch-action: none;
 		cursor: grab;
+	}
+
+	/* Encima de la barra de herramientas para que siempre se lea, como pide Esri. */
+	.atribucion {
+		position: absolute;
+		right: 0;
+		bottom: calc(env(safe-area-inset-bottom) + 76px);
+		margin: 0;
+		padding: 1px 6px;
+		max-width: 100%;
+		background: rgb(255 255 255 / 0.75);
+		color: #333;
+		font-size: 10px;
+		line-height: 1.4;
+		pointer-events: none;
 	}
 
 	canvas:active {

@@ -5,6 +5,9 @@
 	import BotonIcono from '#lib/ui/BotonIcono.svelte';
 	import Icono from '#lib/ui/Icono.svelte';
 	import { guardarModo, leerModo, type Modo } from '#lib/ui/preferencias';
+	import { proveedorSatelital } from '#lib/geo/imagen';
+	import { enPanama, VISTA_PANAMA } from '#lib/geo/panama';
+	import type { Vista } from '#lib/plano/vista';
 
 	type Herramienta = 'seleccionar' | 'puntos' | 'trazar' | 'plano';
 
@@ -18,6 +21,8 @@
 	let herramienta = $state<Herramienta>('seleccionar');
 	let modo = $state<Modo>('simple');
 	let menuAbierto = $state(false);
+	let vista = $state<Vista>({ centroEste: 0, centroNorte: 0, escala: 4 });
+	let satelital = $state(false);
 	let aviso = $state('');
 	let acercaDe: HTMLDialogElement;
 	let temporizadorAviso: ReturnType<typeof setTimeout> | undefined;
@@ -25,7 +30,31 @@
 	onMount(() => {
 		modo = leerModo(localStorage);
 		if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js');
+		const sinRed = () => apagarSatelital('Sin internet: apagué la vista satelital');
+		window.addEventListener('offline', sinRed);
+		return () => window.removeEventListener('offline', sinRed);
 	});
+
+	function apagarSatelital(motivo: string) {
+		if (!satelital) return;
+		satelital = false;
+		avisar(motivo);
+	}
+
+	function cambiarSatelital(encender: boolean) {
+		if (!encender) {
+			satelital = false;
+			return;
+		}
+		if (!navigator.onLine) {
+			avisar('La vista satelital necesita internet');
+			return;
+		}
+		// Propuesta provisional: mientras no se abran proyectos con coordenadas UTM (#6),
+		// si la vista está fuera de Panamá se lleva a Panamá para que la imagen tenga sentido.
+		if (!enPanama(vista.centroEste, vista.centroNorte)) vista = { ...VISTA_PANAMA };
+		satelital = true;
+	}
 
 	function avisar(texto: string) {
 		aviso = texto;
@@ -45,7 +74,13 @@
 	}
 </script>
 
-<Plano />
+<Plano
+	bind:vista
+	satelital={satelital ? proveedorSatelital : null}
+	onerrorimagen={() => {
+		if (!navigator.onLine) apagarSatelital('Sin internet: apagué la vista satelital');
+	}}
+/>
 
 <header class="barra arriba" aria-label="Archivo e historial">
 	<BotonIcono etiqueta="Menú" onclick={() => (menuAbierto = true)}>
@@ -116,6 +151,23 @@
 			Avanzado
 		</label>
 	</fieldset>
+
+	<label class="interruptor" class:deshabilitado={!proveedorSatelital}>
+		<input
+			type="checkbox"
+			role="switch"
+			checked={satelital}
+			disabled={!proveedorSatelital}
+			onchange={(e) => {
+				cambiarSatelital(e.currentTarget.checked);
+				e.currentTarget.checked = satelital;
+			}}
+		/>
+		<span>
+			Vista satelital
+			{#if !proveedorSatelital}<small>Todavía no está configurada</small>{/if}
+		</span>
+	</label>
 
 	<button
 		type="button"
@@ -261,6 +313,38 @@
 		align-items: center;
 		gap: 6px;
 		min-height: 32px;
+	}
+
+	.interruptor {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 44px;
+		padding: 0 12px;
+		border: 1px solid var(--borde);
+		border-radius: 12px;
+		cursor: pointer;
+	}
+
+	.interruptor input {
+		width: 20px;
+		height: 20px;
+		accent-color: var(--marca);
+	}
+
+	.interruptor span {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.interruptor small {
+		color: var(--tinta-suave);
+		font-size: 13px;
+	}
+
+	.interruptor.deshabilitado {
+		cursor: default;
+		color: var(--tinta-suave);
 	}
 
 	.enlace {

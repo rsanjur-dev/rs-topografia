@@ -30,6 +30,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # Clave de Esri para la vista satelital (F9). Si el secreto no existe, la vista queda desactivada.
+          PUBLIC_ESRI_API_KEY: ${{ secrets.PUBLIC_ESRI_API_KEY }}
       # Sin base de datos todavía. Cuando llegue la nube (issue #10), aplicar aquí
       # las migraciones de D1 antes de publicar, como en rsanjur-dev/salud.
       - name: Publicar Worker
