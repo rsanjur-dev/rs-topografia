@@ -11,6 +11,8 @@ export type Punto = {
 	este: number;
 	norte: number;
 	cota?: number;
+	/** Descripción opcional, p. ej. «poste» o «esquina de cerca» (F3). */
+	descripcion?: string;
 };
 
 export type Medicion = {

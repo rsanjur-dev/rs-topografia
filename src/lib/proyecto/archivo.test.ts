@@ -68,6 +68,25 @@ describe('leerRstopo', () => {
 		expect(d.puntos).toHaveLength(7);
 	});
 
+	it('guarda y recupera la descripción del punto', () => {
+		const conDescripcion = agregarPunto(dibujo, {
+			nombre: '31',
+			este: 1,
+			norte: 2,
+			descripcion: 'poste'
+		});
+		const texto = escribirRstopo(conDescripcion, 'Finca');
+		expect(JSON.parse(texto).puntos.at(-1).descripcion).toBe('poste');
+		expect(JSON.parse(texto).puntos[0]).not.toHaveProperty('descripcion');
+		expect(leerRstopo(texto).dibujo.puntos.at(-1)?.descripcion).toBe('poste');
+	});
+
+	it('rechaza una descripción que no es texto', () => {
+		const p = aProyecto(dibujo, 'X');
+		(p.puntos[0] as { descripcion?: unknown }).descripcion = 5;
+		expect(() => leerRstopo(JSON.stringify(p))).toThrow('datos inválidos');
+	});
+
 	it('rechaza archivos que no son de RS Topografía o de una versión más nueva', () => {
 		expect(() => leerRstopo('hola')).toThrow('no es un proyecto de RS Topografía');
 		expect(() => leerRstopo('{"formato":"otro"}')).toThrow('no es un proyecto de RS Topografía');

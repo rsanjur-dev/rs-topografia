@@ -39,6 +39,14 @@ describe('agregarPunto', () => {
 		);
 	});
 
+	it('guarda la descripción sin espacios de sobra y omite la vacía', () => {
+		const d = agregarPunto(dibujoVacio(), { ...p('1'), descripcion: '  poste de luz ' });
+		expect(d.puntos[0].descripcion).toBe('poste de luz');
+		expect(
+			agregarPunto(dibujoVacio(), { ...p('1'), descripcion: '  ' }).puntos[0]
+		).not.toHaveProperty('descripcion');
+	});
+
 	it('rechaza coordenadas o cota que no son números', () => {
 		expect(() => agregarPunto(dibujoVacio(), p('1', NaN, 0))).toThrow('Este y Norte');
 		expect(() => agregarPunto(dibujoVacio(), { ...p('1'), cota: Infinity })).toThrow('cota');

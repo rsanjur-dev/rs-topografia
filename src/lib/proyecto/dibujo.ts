@@ -27,7 +27,14 @@ export type Caja = { minE: number; maxE: number; minN: number; maxN: number };
 
 export function dibujoDesdeInforme(informe: InformeSight): Dibujo {
 	const porNombre = new Map<string, Punto>();
-	for (const { punto } of informe.puntos) porNombre.set(punto.nombre, punto);
+	for (const { punto, descripcion } of informe.puntos) {
+		// Propuesta: una descripción de solo guiones es la marca de «sin descripción» de Sight.
+		const texto = descripcion.trim();
+		porNombre.set(
+			punto.nombre,
+			texto && !/^-+$/.test(texto) ? { ...punto, descripcion: texto } : punto
+		);
+	}
 	return {
 		puntos: [...porNombre.values()],
 		recorridos: informe.recorridos.map((r) => ({

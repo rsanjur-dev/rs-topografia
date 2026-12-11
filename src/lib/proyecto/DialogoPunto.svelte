@@ -18,7 +18,13 @@
 
 	// Valores iniciales para editar: copiarlos al montar es lo que se quiere.
 	// svelte-ignore state_referenced_locally
-	let campos = $state({ nombre, este: String(este), norte: String(norte), cota: '' });
+	let campos = $state({
+		nombre,
+		este: String(este),
+		norte: String(norte),
+		cota: '',
+		descripcion: ''
+	});
 	let error = $state('');
 	let dialogo: HTMLDialogElement;
 
@@ -37,6 +43,7 @@
 			norte: numero(campos.norte)
 		};
 		if (campos.cota.trim()) punto.cota = numero(campos.cota);
+		if (campos.descripcion.trim()) punto.descripcion = campos.descripcion;
 		error = onagregar(punto) ?? '';
 	}
 </script>
@@ -64,6 +71,10 @@
 		<label>
 			Cota (m, opcional)
 			<input bind:value={campos.cota} inputmode="decimal" autocomplete="off" />
+		</label>
+		<label class="ancho">
+			Descripción (opcional)
+			<input bind:value={campos.descripcion} maxlength="80" autocomplete="off" />
 		</label>
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 		<div class="acciones">
@@ -104,6 +115,10 @@
 		gap: 4px;
 		font-size: 14px;
 		color: var(--tinta-suave);
+	}
+
+	.ancho {
+		grid-column: 1 / -1;
 	}
 
 	input {
