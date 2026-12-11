@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { leerSight, parcelasCerradas, type OrdenCoordenadas } from './sight';
 	import type { InformeSight } from './sight';
+	import { dibujoDesdeInforme } from '#lib/proyecto/dibujo';
 
 	// Vista previa de un informe de Sight antes de abrirlo: orden de coordenadas, conteos,
 	// avisos y los primeros puntos, para revisar que el orden sea el correcto.
@@ -27,6 +28,8 @@
 		}
 	});
 	const parcelas = $derived(lectura.informe ? parcelasCerradas(lectura.informe).length : 0);
+	// Sight repite el primer punto al cerrar cada parcela: se cuentan y muestran una sola vez.
+	const puntos = $derived(lectura.informe ? dibujoDesdeInforme(lectura.informe).puntos : []);
 	const metros = (n: number) =>
 		n.toLocaleString('es-PA', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
@@ -55,13 +58,13 @@
 	{#if lectura.informe}
 		{@const informe = lectura.informe}
 		<p class="conteo">
-			{informe.puntos.length} puntos · {informe.recorridos.length} recorridos · {parcelas} parcelas
+			{puntos.length} puntos · {informe.recorridos.length} recorridos · {parcelas} parcelas
 		</p>
 		<div class="tabla">
 			<table>
 				<thead><tr><th>Punto</th><th>Este</th><th>Norte</th></tr></thead>
 				<tbody>
-					{#each informe.puntos.slice(0, 5) as { punto }, i (i)}
+					{#each puntos.slice(0, 5) as punto, i (i)}
 						<tr>
 							<td>{punto.nombre}</td>
 							<td>{metros(punto.este)}</td>
