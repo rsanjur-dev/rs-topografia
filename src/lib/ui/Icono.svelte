@@ -1,7 +1,15 @@
 <script lang="ts">
 	// Iconos de archivo e historial. Las herramientas usan los SVG del complemento de FreeCAD.
 	export type NombreIcono =
-		'menu' | 'nuevo' | 'abrir' | 'guardar' | 'deshacer' | 'rehacer' | 'cerrar' | 'centrar';
+		| 'menu'
+		| 'nuevo'
+		| 'abrir'
+		| 'guardar'
+		| 'deshacer'
+		| 'rehacer'
+		| 'cerrar'
+		| 'centrar'
+		| 'teclado';
 
 	let { nombre }: { nombre: NombreIcono } = $props();
 </script>
@@ -39,5 +47,8 @@
 	{:else if nombre === 'centrar'}
 		<circle cx="12" cy="12" r="3" />
 		<path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+	{:else if nombre === 'teclado'}
+		<rect x="3" y="6" width="18" height="12" rx="2" />
+		<path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" />
 	{/if}
 </svg>

@@ -19,6 +19,9 @@
 		vistaParaCaja,
 		type Dibujo
 	} from '#lib/proyecto/dibujo';
+	import { agregarPunto, dibujoVacio, Historial, siguienteNombre } from '#lib/proyecto/edicion';
+	import DialogoPunto from '#lib/proyecto/DialogoPunto.svelte';
+	import type { Punto } from '#lib/core/geometria';
 
 	type Herramienta = 'seleccionar' | 'puntos' | 'trazar' | 'plano';
 
@@ -36,6 +39,10 @@
 	let satelital = $state(false);
 	let aviso = $state('');
 	let dibujo = $state<Dibujo | null>(null);
+	const historial = new Historial<Dibujo | null>(null);
+	let puedeDeshacer = $state(false);
+	let puedeRehacer = $state(false);
+	let escribiendoPunto = $state(false);
 	let seleccion = $state(-1);
 	let porAbrir = $state<{ nombre: string; texto: string } | null>(null);
 	let selectorArchivo: HTMLInputElement;
@@ -92,6 +99,10 @@
 		);
 	}
 
+	function abrirArchivo() {
+		if (confirmarReemplazo()) selectorArchivo.click();
+	}
+
 	async function elegirArchivo(e: Event & { currentTarget: HTMLInputElement }) {
 		const archivo = e.currentTarget.files?.[0];
 		e.currentTarget.value = '';
@@ -112,7 +123,8 @@
 			avisar('El archivo no trae puntos');
 			return;
 		}
-		dibujo = nuevo;
+		dibujo = historial.reiniciar(nuevo);
+		actualizarHistorial();
 		seleccion = -1;
 		vista = vistaParaCaja(caja, innerWidth, innerHeight);
 		if (satelital && !dibujoEnPanama(nuevo)) {
@@ -129,9 +141,75 @@
 	}
 
 	function tocarPlano(este: number, norte: number) {
+		if (herramienta === 'puntos') {
+			// Propuesta: el punto tocado toma el siguiente número; se puede deshacer.
+			const nombre = siguienteNombre(dibujo ?? dibujoVacio());
+			const error = nuevoPunto({ nombre, este: redondear(este), norte: redondear(norte) });
+			avisar(error ?? `Punto ${nombre} agregado`);
+			return;
+		}
 		if (!dibujo) return;
 		// Propuesta: tocar una parcela abre Medir; tocar fuera lo cierra.
 		seleccion = parcelaEn(dibujo, este, norte);
+	}
+
+	// Al tocar no hay más precisión que el milímetro.
+	const redondear = (m: number) => Math.round(m * 1000) / 1000;
+
+	/** Agrega el punto y devuelve null, o el motivo por el que no se pudo. */
+	function nuevoPunto(punto: Punto): string | null {
+		try {
+			cambiarDibujo(agregarPunto(dibujo ?? dibujoVacio(), punto));
+			return null;
+		} catch (error) {
+			return error instanceof Error ? error.message : String(error);
+		}
+	}
+
+	function cambiarDibujo(nuevo: Dibujo | null) {
+		dibujo = historial.hacer(nuevo);
+		actualizarHistorial();
+	}
+
+	function actualizarHistorial() {
+		puedeDeshacer = historial.puedeDeshacer;
+		puedeRehacer = historial.puedeRehacer;
+	}
+
+	function deshacer() {
+		if (!historial.puedeDeshacer) return;
+		dibujo = historial.deshacer();
+		seleccion = -1;
+		actualizarHistorial();
+	}
+
+	function rehacer() {
+		if (!historial.puedeRehacer) return;
+		dibujo = historial.rehacer();
+		seleccion = -1;
+		actualizarHistorial();
+	}
+
+	/** Propuesta: antes de reemplazar el dibujo, se pide confirmar si hay cambios hechos a mano. */
+	function confirmarReemplazo() {
+		return !historial.puedeDeshacer || confirm('Se perderán los puntos que agregaste. ¿Seguir?');
+	}
+
+	function nuevoDibujo() {
+		if (!dibujo || !confirmarReemplazo()) return;
+		dibujo = historial.reiniciar(null);
+		seleccion = -1;
+		actualizarHistorial();
+		avisar('Plano nuevo');
+	}
+
+	function atajo(e: KeyboardEvent) {
+		if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest('input, textarea')) return;
+		const tecla = e.key.toLowerCase();
+		if (tecla === 'z' && !e.shiftKey) deshacer();
+		else if (tecla === 'y' || (tecla === 'z' && e.shiftKey)) rehacer();
+		else return;
+		e.preventDefault();
 	}
 
 	function avisar(texto: string) {
@@ -152,6 +230,8 @@
 	}
 </script>
 
+<svelte:window onkeydown={atajo} />
+
 <Plano
 	bind:vista
 	satelital={satelital ? proveedorSatelital : null}
@@ -168,14 +248,18 @@
 		<Icono nombre="menu" />
 	</BotonIcono>
 	<span class="separador"></span>
-	<BotonIcono etiqueta="Nuevo" onclick={pronto('Nuevo')}><Icono nombre="nuevo" /></BotonIcono>
-	<BotonIcono etiqueta="Abrir" onclick={() => selectorArchivo.click()}>
+	<BotonIcono etiqueta="Nuevo" onclick={nuevoDibujo}><Icono nombre="nuevo" /></BotonIcono>
+	<BotonIcono etiqueta="Abrir" onclick={abrirArchivo}>
 		<Icono nombre="abrir" />
 	</BotonIcono>
 	<BotonIcono etiqueta="Guardar" onclick={pronto('Guardar')}><Icono nombre="guardar" /></BotonIcono>
 	<span class="separador"></span>
-	<BotonIcono etiqueta="Deshacer" deshabilitado><Icono nombre="deshacer" /></BotonIcono>
-	<BotonIcono etiqueta="Rehacer" deshabilitado><Icono nombre="rehacer" /></BotonIcono>
+	<BotonIcono etiqueta="Deshacer" deshabilitado={!puedeDeshacer} onclick={deshacer}>
+		<Icono nombre="deshacer" />
+	</BotonIcono>
+	<BotonIcono etiqueta="Rehacer" deshabilitado={!puedeRehacer} onclick={rehacer}>
+		<Icono nombre="rehacer" />
+	</BotonIcono>
 </header>
 
 <input
@@ -195,6 +279,31 @@
 	/>
 {/if}
 
+{#if herramienta === 'puntos'}
+	<div class="contextual" role="toolbar" aria-label="Opciones de Puntos">
+		<BotonIcono etiqueta="Escribir coordenadas" onclick={() => (escribiendoPunto = true)}>
+			<Icono nombre="teclado" />
+		</BotonIcono>
+	</div>
+{/if}
+
+{#if escribiendoPunto}
+	<DialogoPunto
+		nombre={siguienteNombre(dibujo ?? dibujoVacio())}
+		este={redondear(vista.centroEste)}
+		norte={redondear(vista.centroNorte)}
+		onagregar={(punto) => {
+			const error = nuevoPunto(punto);
+			if (!error) {
+				escribiendoPunto = false;
+				avisar(`Punto ${punto.nombre.trim()} agregado`);
+			}
+			return error;
+		}}
+		oncancelar={() => (escribiendoPunto = false)}
+	/>
+{/if}
+
 {#if resumen}
 	<PanelMedir {resumen} oncerrar={() => (seleccion = -1)} />
 {/if}
@@ -206,7 +315,10 @@
 			activo={herramienta === h.id}
 			onclick={() => {
 				herramienta = h.id;
-				if (h.id !== 'seleccionar') avisar(`${h.etiqueta} llega en la próxima versión`);
+				if (h.id === 'puntos') {
+					seleccion = -1;
+					avisar('Toca el plano para agregar un punto');
+				} else if (h.id !== 'seleccionar') avisar(`${h.etiqueta} llega en la próxima versión`);
 			}}
 		>
 			<img src={asset(h.icono)} alt="" />
@@ -332,6 +444,18 @@
 		bottom: calc(env(safe-area-inset-bottom) + 12px);
 		gap: 6px;
 		padding: 6px;
+	}
+
+	.contextual {
+		position: fixed;
+		right: 12px;
+		bottom: calc(env(safe-area-inset-bottom) + 84px);
+		padding: 4px;
+		border: 1px solid var(--borde);
+		border-radius: 14px;
+		background: var(--panel);
+		box-shadow: var(--sombra);
+		backdrop-filter: blur(8px);
 	}
 
 	.separador {
